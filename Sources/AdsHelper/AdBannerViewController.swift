@@ -18,6 +18,9 @@ class AdBannerViewController: UIViewController {
     private let bannerViewManager: AdBannerViewManager
     weak var delegate: AdBannerViewControllerDelegate? = nil
 
+    static let loadDelay: Duration = .milliseconds(300)
+    private var scheduledLoad: Task<Void, Never>?
+
     init(bannerViewManager: AdBannerViewManager) {
         self.bannerViewManager = bannerViewManager
 
@@ -29,11 +32,15 @@ class AdBannerViewController: UIViewController {
     }
 
     deinit {
+        scheduledLoad?.cancel()
         bannerViewManager.remove(bannerViewController: self)
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+
+        // Until the banner of the new width arrives, the old one can be wider than the view.
+        view.clipsToBounds = true
 
         bannerViewManager.add(bannerViewController: self)
     }
@@ -56,36 +63,51 @@ class AdBannerViewController: UIViewController {
         bannerViewManager.bannerViewController(didDisappear: self)
     }
 
-    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
-        super.viewWillTransition(to:size, with:coordinator)
-
-        guard
-            let banner = self.bannerViewManager.bannerView,
-            banner.superview == self.view
-        else {
-            return
-        }
-
-        coordinator.animate(alongsideTransition: { [weak self] _ in
-            guard let self else { return }
-
-            self.bannerViewManager.loadBannerAd(in: self.view)
-        })
-
-        delegate?.adBannerViewControllerSizeDidChange(size: banner.bounds.size)
-    }
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
 
-        guard let bannerView = bannerViewManager.bannerView else {
-            return
+        if let bannerView = bannerViewManager.bannerView, bannerView.superview === view {
+            bannerView.frame.origin = CGPoint(x: (view.bounds.width - bannerView.bounds.width) / 2, y: 0)
         }
-        
-        let bannerHeight = bannerView.bounds.height
-        let viewFrame = view.frame
 
-        view.frame = CGRect(origin: viewFrame.origin, size: CGSize(width: viewFrame.size.width, height: bannerHeight))
+        // `viewWillTransition(to:with:)` isn't called when only the column that contains the banner changes, e.g.
+        // opening a sidebar or an inspector: the layout is the only place that sees every change of width.
+        if needsBannerOfAnotherWidth {
+            scheduleBannerLoad()
+        }
+    }
+
+    /// The width available to the banner.
+    var availableWidth: CGFloat {
+        view.bounds.inset(by: view.safeAreaInsets).width
+    }
+
+    /// Whether this controller shows the banner, or no controller does because it isn't loaded yet.
+    private var canLoadBanner: Bool {
+        guard isViewLoaded, view.window != nil, availableWidth > 0 else { return false }
+
+        return !bannerViewManager.isBannerLoaded || bannerViewManager.bannerView?.superview === view
+    }
+
+    private var needsBannerOfAnotherWidth: Bool {
+        guard canLoadBanner else { return false }
+        guard let requestedWidth = bannerViewManager.requestedWidth else { return true }
+
+        return abs(requestedWidth - availableWidth) >= 1
+    }
+
+    /// Loads the banner once the width is stable: one request at the end of an animation or of a window resize,
+    /// not one for every step.
+    private func scheduleBannerLoad() {
+        scheduledLoad?.cancel()
+        scheduledLoad = Task { [weak self] in
+            try? await Task.sleep(for: Self.loadDelay)
+
+            guard !Task.isCancelled, let self, self.canLoadBanner else { return }
+            guard !self.bannerViewManager.isBannerLoaded || self.needsBannerOfAnotherWidth else { return }
+
+            self.bannerViewManager.loadBannerAd(in: self.view, width: self.availableWidth)
+        }
     }
 
     func becomeBannerOwner() {
@@ -97,9 +119,11 @@ class AdBannerViewController: UIViewController {
         }
 
         if !bannerViewManager.isBannerLoaded {
-            bannerViewManager.loadBannerAd(in: view)
+            scheduleBannerLoad()
         } else if let bannerView = bannerViewManager.bannerView, bannerView.superview != view {
             view.addSubview(bannerView)
+            // The previous owner may have had another width.
+            view.setNeedsLayout()
         }
 
         delegate?.adBannerViewControllerStateDidChange(loaded: bannerViewManager.isBannerLoaded)

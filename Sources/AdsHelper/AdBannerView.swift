@@ -36,6 +36,18 @@ struct AdBannerView: UIViewControllerRepresentable {
 
     }
 
+    /// All the width available, whatever the width of the banner already loaded: the controller needs it to ask for
+    /// a banner that fits.
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        uiViewController: AdBannerViewController,
+        context: Context
+    ) -> CGSize? {
+        guard let width = proposal.width, width.isFinite else { return nil }
+
+        return CGSize(width: width, height: bannerSize.height)
+    }
+
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }

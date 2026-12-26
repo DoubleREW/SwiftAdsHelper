@@ -17,6 +17,8 @@ class AdBannerViewManager: NSObject {
 
     fileprivate weak var delegate: AdBannerViewManagerDelegate? = nil
     private(set) var isBannerLoaded: Bool = false
+    /// The width of the last banner requested.
+    private(set) var requestedWidth: CGFloat? = nil
     fileprivate var bannerViewControllers = [UUID: WeakAdBannerViewController]()
     private var bannerViewControllersPath: [UUID] = []
     private var activeBannerViewControllerUUID: UUID? {
@@ -59,14 +61,14 @@ class AdBannerViewManager: NSObject {
         }
     }
 
-    func loadBannerAd(in view: UIView) {
+    func loadBannerAd(in view: UIView, width: CGFloat) {
         if let controller = findBannerViewController(of: view) {
+            bannerViewControllersPath.removeAll { $0 == controller.uuid }
             bannerViewControllersPath.append(controller.uuid)
         }
 
-        let frame = view.frame.inset(by: view.safeAreaInsets)
-
-        provider?.load(for: frame.size)
+        requestedWidth = width
+        provider?.load(for: CGSize(width: width, height: view.bounds.height))
     }
 
     internal func setup(provider: (any AdBannerProvider)? = nil) {
