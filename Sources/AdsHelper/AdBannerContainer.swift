@@ -19,19 +19,71 @@ public enum AdBannerPlacement: Equatable, Sendable {
     /// around it. The banner stays behind the keyboard when it's shown, and the content doesn't avoid the
     /// keyboard: use it for content that has no text fields of its own.
     case floating(spacing: CGFloat = 8)
+    /// Floating above the tab bar of iOS 26 when it's at the bottom (iPhone, narrow windows on iPad), attached to
+    /// the bottom edge otherwise (e.g. with a sidebar, or before iOS 26). In both cases the banner stays behind the
+    /// keyboard, as for `floating`. The content must be inside the `TabView`, if there is one.
+    case automatic(spacing: CGFloat = 8)
 
     var spacing: CGFloat {
         switch self {
-        case .attached: 0
+        case .attached, .automatic: 0
         case .floating(let spacing): spacing
+        }
+    }
+
+    /// Whether the banner, and so its content, ignores the keyboard.
+    var ignoresKeyboard: Bool {
+        self != .attached
+    }
+
+    /// The actual placement, `attached` or `floating`.
+    func resolved(isTabBarAtBottom: Bool) -> AdBannerPlacement {
+        switch self {
+        case .attached, .floating: self
+        case .automatic(let spacing): isTabBarAtBottom ? .floating(spacing: spacing) : .attached
+        }
+    }
+}
+
+/// Resolves the placement with the position of the tab bar.
+private struct AdBannerPlacementResolver: ViewModifier {
+    let isNavigationView: Bool
+    let placement: AdBannerPlacement
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *), case .automatic = placement {
+            content.modifier(TabBarReader(isNavigationView: isNavigationView, placement: placement))
+        } else {
+            content.modifier(AdBannerContainer(
+                isNavigationView: isNavigationView,
+                placement: placement.resolved(isTabBarAtBottom: false),
+                ignoresKeyboard: placement.ignoresKeyboard))
+        }
+    }
+
+    @available(iOS 26, *)
+    private struct TabBarReader: ViewModifier {
+        let isNavigationView: Bool
+        let placement: AdBannerPlacement
+
+        @Environment(\.tabBarPlacement)
+        private var tabBarPlacement
+
+        func body(content: Content) -> some View {
+            content.modifier(AdBannerContainer(
+                isNavigationView: isNavigationView,
+                placement: placement.resolved(isTabBarAtBottom: tabBarPlacement == .bottomBar),
+                ignoresKeyboard: placement.ignoresKeyboard))
         }
     }
 }
 
 struct AdBannerContainer: ViewModifier {
 
-    private var isNavigationView: Bool = false
-    private var placement: AdBannerPlacement
+    private let isNavigationView: Bool
+    /// Already resolved: `attached` or `floating`.
+    private let placement: AdBannerPlacement
+    private let ignoresKeyboard: Bool
 
     @Environment(AdManager.self)
     private var adManager
@@ -40,9 +92,10 @@ struct AdBannerContainer: ViewModifier {
     @State
     private var bannerSize: CGSize = .zero
 
-    init(isNavigationView: Bool = false, placement: AdBannerPlacement = .attached) {
+    init(isNavigationView: Bool, placement: AdBannerPlacement, ignoresKeyboard: Bool) {
         self.isNavigationView = isNavigationView
         self.placement = placement
+        self.ignoresKeyboard = ignoresKeyboard
     }
 
     /// The space the banner takes at the bottom of the content.
@@ -53,24 +106,17 @@ struct AdBannerContainer: ViewModifier {
     @ViewBuilder
     func body(content: Self.Content) -> some View {
         if adManager.canShowBannerAds {
-            let paddedContent = content
+            content
                 .safeAreaPadding((isBannerLoaded && !isNavigationView) ? .bottom : [], bannerInset)
                 .addAdditionalBottomPadding((isBannerLoaded && isNavigationView) ? bannerInset : 0)
-            switch placement {
-            case .attached:
-                paddedContent
-                    .overlay(banner, alignment: .bottom)
-            case .floating(let spacing):
-                // A floating banner stays put behind the keyboard instead of moving above it, where it would be
-                // easy to tap by accident. SwiftUI lets only the whole container ignore the keyboard, not the
-                // banner alone, so the content doesn't avoid the keyboard either.
-                paddedContent
-                    .overlay(alignment: .bottom) {
-                        banner
-                            .padding(.bottom, spacing)
-                    }
-                    .ignoresSafeArea(.keyboard, edges: .bottom)
-            }
+                .overlay(alignment: .bottom) {
+                    banner
+                        .padding(.bottom, placement.spacing)
+                }
+                // The banner stays put behind the keyboard instead of moving above it, where it would be easy to
+                // tap by accident. SwiftUI lets only the whole container ignore the keyboard, not the banner
+                // alone, so the content doesn't avoid the keyboard either.
+                .ignoresSafeArea(.keyboard, edges: ignoresKeyboard ? .bottom : [])
         } else {
             content
         }
@@ -94,11 +140,11 @@ struct AdBannerContainer: ViewModifier {
 
 public extension View {
     func adBannerContainer(placement: AdBannerPlacement = .attached) -> some View {
-        return self.modifier(AdBannerContainer(placement: placement))
+        return self.modifier(AdBannerPlacementResolver(isNavigationView: false, placement: placement))
     }
 
     func adBannerNavContainer(placement: AdBannerPlacement = .attached) -> some View {
-        return self.modifier(AdBannerContainer(isNavigationView: true, placement: placement))
+        return self.modifier(AdBannerPlacementResolver(isNavigationView: true, placement: placement))
     }
 }
 
