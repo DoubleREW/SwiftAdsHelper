@@ -110,7 +110,14 @@ class AdBannerViewController: UIViewController {
     }
 
     func updateLayout() {
-        becomeBannerOwner()
+        // The banner view is shared by every banner controller: only one on screen takes it. Controllers off
+        // screen (e.g. those of the other tabs) just update their state, otherwise the last one refreshed
+        // would take the banner away from the visible one, leaving an empty space there.
+        if isViewLoaded && view.window != nil {
+            becomeBannerOwner()
+        } else {
+            delegate?.adBannerViewControllerStateDidChange(loaded: bannerViewManager.isBannerLoaded)
+        }
 
         UIView.animate(withDuration: 0.25) {
             self.view.setNeedsLayout()
