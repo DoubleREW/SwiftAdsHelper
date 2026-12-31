@@ -93,8 +93,6 @@ class AdBannerViewManager: NSObject {
     }
 
     internal func bannerViewController(didDisappear controller: AdBannerViewController) {
-        let bannerOwnerChanged = self.activeBannerViewControllerUUID == controller.uuid
-
         self.bannerViewControllersPath.removeAll { $0 == controller.uuid }
         if let activeBannerViewControllerUUID {
             self.bannerViewControllers[activeBannerViewControllerUUID]?.ref?.becomeBannerOwner()

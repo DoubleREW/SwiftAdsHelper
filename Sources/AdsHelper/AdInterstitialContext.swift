@@ -71,7 +71,7 @@ public struct AdInterstitialContext : ViewModifier {
                 }
 
                 Task {
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                    guard (try? await Task.sleep(nanoseconds: 2_000_000_000)) != nil else { return }
 
                     await AdsTrigger(
                         manager: interstitialManager,
