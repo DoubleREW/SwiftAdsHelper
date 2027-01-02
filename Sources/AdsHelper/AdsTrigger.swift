@@ -8,7 +8,7 @@
 import Foundation
 import SwiftUI
 
-public enum AdsDisplayOrder {
+public nonisolated enum AdsDisplayOrder : Sendable {
     case beforeAction
     case afterAction
 
@@ -66,13 +66,13 @@ struct AdsTrigger {
     }
 }
 
-public typealias AdsTriggerHandler = (
+public typealias AdsTriggerHandler = @MainActor (
     AdsDisplayOrder,
-    @escaping () async -> Void,
-    (() async -> Void)?
+    @escaping @MainActor () async -> Void,
+    (@MainActor () async -> Void)?
 ) -> Void
 
-private struct AdsTriggerKey: EnvironmentKey {
+private nonisolated struct AdsTriggerKey: EnvironmentKey {
     static let defaultValue: AdsTriggerHandler = { (_, action, completion) in
         Task {
             await action()
@@ -84,13 +84,13 @@ private struct AdsTriggerKey: EnvironmentKey {
     }
 }
 
-public typealias AdsAsyncTriggerHandler = () -> Void
+public typealias AdsAsyncTriggerHandler = @MainActor () -> Void
 
-private struct AdsAsyncTriggerKey: EnvironmentKey {
+private nonisolated struct AdsAsyncTriggerKey: EnvironmentKey {
     static let defaultValue: AdsAsyncTriggerHandler = { }
 }
 
-public extension EnvironmentValues {
+public nonisolated extension EnvironmentValues {
     internal(set) var adsTrigger: AdsTriggerHandler {
         get { self[AdsTriggerKey.self] }
         set { self[AdsTriggerKey.self] = newValue }

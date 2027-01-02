@@ -1,12 +1,13 @@
 import XCTest
 @testable import AdsHelper
 
+@MainActor
 final class AdManagerTests: XCTestCase {
     private var requester: FakeConsentRequester!
     private var manager: AdManager!
     private var startsCount = 0
 
-    override func setUp() {
+    override func setUp() async throws {
         requester = FakeConsentRequester()
         manager = AdManager()
         manager.consentRequester = requester
@@ -75,11 +76,12 @@ final class AdManagerTests: XCTestCase {
     }
 }
 
+@MainActor
 private class FakeConsentRequester: AdConsentRequester {
     var canRequestAds = false
-    var completions: [(Bool) -> Void] = []
+    var completions: [@MainActor (Bool) -> Void] = []
 
-    func requestConsents(completion: @escaping (Bool) -> Void) {
+    func requestConsents(completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         completions.append(completion)
     }
 

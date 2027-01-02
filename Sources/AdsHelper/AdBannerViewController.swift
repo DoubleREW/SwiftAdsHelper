@@ -33,7 +33,6 @@ class AdBannerViewController: UIViewController {
 
     deinit {
         scheduledLoad?.cancel()
-        bannerViewManager.remove(bannerViewController: self)
     }
 
     override func viewDidLoad() {

@@ -7,13 +7,13 @@
 
 import SwiftUI
 
-public typealias AppUpgradeHandler = () -> Void
+public typealias AppUpgradeHandler = @MainActor () -> Void
 
-private struct AppUpgradeHandlerKey: EnvironmentKey {
+private nonisolated struct AppUpgradeHandlerKey: EnvironmentKey {
     static let defaultValue: AppUpgradeHandler = { }
 }
 
-public extension EnvironmentValues {
+public nonisolated extension EnvironmentValues {
     internal var appUpgradeHandler: AppUpgradeHandler {
         get { self[AppUpgradeHandlerKey.self] }
         set { self[AppUpgradeHandlerKey.self] = newValue }

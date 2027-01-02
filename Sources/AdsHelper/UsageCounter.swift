@@ -7,7 +7,7 @@
 //
 import Foundation
 
-public struct UsageCounterContext: RawRepresentable, Hashable {
+public nonisolated struct UsageCounterContext: RawRepresentable, Hashable, Sendable {
     public let rawValue: String
     
     public init(rawValue: String) {
@@ -15,33 +15,33 @@ public struct UsageCounterContext: RawRepresentable, Hashable {
     }
 }
 
-public extension UsageCounterContext {
+public nonisolated extension UsageCounterContext {
     static let `default` = UsageCounterContext(rawValue: "default")
 }
 
-public protocol UsageCounterStorage {
+public nonisolated protocol UsageCounterStorage {
     func setCounter(_ value: Int, forKey key: String, in context: UsageCounterContext)
     func counterValue(forKey key: String, in context: UsageCounterContext) -> Int
     func clear(context: UsageCounterContext)
 }
 
-public protocol DateResolver {
+public nonisolated protocol DateResolver {
     func now() -> Date
 }
 
-public protocol UsageCounter {
+public nonisolated protocol UsageCounter {
     func increment()
     func reset(force: Bool)
     func isLimitReached() -> Bool
 }
 
-public extension UsageCounter {
+public nonisolated extension UsageCounter {
     func reset() {
         reset(force: false)
     }
 }
 
-public struct SystemDateResolver : DateResolver {
+public nonisolated struct SystemDateResolver : DateResolver, Sendable {
     public static let `default` = SystemDateResolver()
     
     public func now() -> Date {
@@ -49,7 +49,7 @@ public struct SystemDateResolver : DateResolver {
     }
 }
 
-public struct UserDefaultsCounterStorage : UsageCounterStorage {
+public nonisolated struct UserDefaultsCounterStorage : UsageCounterStorage {
     private let storageName: String
     private let userDefaults: UserDefaults
     
@@ -87,7 +87,7 @@ public struct UserDefaultsCounterStorage : UsageCounterStorage {
     }
 }
 
-public struct TimeBasedUsageCounter : UsageCounter {
+public nonisolated struct TimeBasedUsageCounter : UsageCounter {
     public let name: String
     public let context: UsageCounterContext
     public let timeUnit: TimeUnit
@@ -98,12 +98,12 @@ public struct TimeBasedUsageCounter : UsageCounter {
     private var dateResolver: DateResolver
     private var dateFormatter: DateFormatter
 
-    public enum TimeUnit: Int {
+    public enum TimeUnit: Int, Sendable {
         case day
         case month
     }
 
-    public enum ResetRule: Int {
+    public enum ResetRule: Int, Sendable {
         case always
         case onlyReached
         case never
@@ -177,11 +177,11 @@ public struct TimeBasedUsageCounter : UsageCounter {
     }
 }
 
-public struct CompoundUsageCounter : UsageCounter {
+public nonisolated struct CompoundUsageCounter : UsageCounter {
     public let counters: [UsageCounter]
     public let rule: GroupRule
     
-    public enum GroupRule {
+    public enum GroupRule : Sendable {
         case any, all
     }
     

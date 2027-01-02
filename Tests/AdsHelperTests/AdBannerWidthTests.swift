@@ -85,7 +85,7 @@ final class AdBannerWidthTests: XCTestCase {
     func testReleasesTheBannerOfAClosedWindow() async throws {
         _ = addBanner(width: 560)
         try await waitForLoad()
-        weak var banner = provider.bannerView
+        weak let banner = provider.bannerView
         XCTAssertNotNil(banner?.superview)
 
         manager.tearDown()
@@ -95,6 +95,19 @@ final class AdBannerWidthTests: XCTestCase {
         XCTAssertNil(manager.bannerView)
         XCTAssertFalse(manager.isBannerLoaded)
         XCTAssertEqual(provider.loadedWidths, [560])
+    }
+
+    func testForgetsTheReleasedControllers() {
+        for _ in 0..<3 {
+            autoreleasepool {
+                let controller = AdBannerViewController(bannerViewManager: manager)
+                controller.loadViewIfNeeded()
+            }
+        }
+        let controller = AdBannerViewController(bannerViewManager: manager)
+        controller.loadViewIfNeeded()
+
+        XCTAssertEqual(Array(manager.bannerViewControllers.keys), [controller.uuid])
     }
 
     private func addBanner(width: CGFloat) -> AdBannerViewController {

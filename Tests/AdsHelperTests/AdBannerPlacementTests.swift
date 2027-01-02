@@ -2,6 +2,7 @@ import SwiftUI
 import XCTest
 @testable import AdsHelper
 
+@MainActor
 final class AdBannerPlacementTests: XCTestCase {
     func testAutomaticFollowsTheTabBar() {
         let placement = AdBannerPlacement.automatic(spacing: 12)

@@ -12,7 +12,7 @@ protocol AdConsentRequester {
 
     /// Updates the consents, showing the form if it's required.
     /// - Parameter completion: Called once, on the main queue. `false` if the consents could not be gathered.
-    func requestConsents(completion: @escaping (Bool) -> Void)
+    func requestConsents(completion: @escaping @MainActor @Sendable (Bool) -> Void)
 }
 
 /// The User Messaging Platform by Google.
@@ -24,22 +24,23 @@ struct UMPAdConsentRequester: AdConsentRequester {
         UMPConsentInformation.sharedInstance.canRequestAds
     }
 
-    func requestConsents(completion: @escaping (Bool) -> Void) {
-        let complete = { (error: Error?) in
-            if let error {
-                print("Consent error: \(error.localizedDescription)")
+    func requestConsents(completion: @escaping @MainActor @Sendable (Bool) -> Void) {
+        // Google doesn't say on which thread it calls back: `@Sendable` closures don't assume the main one.
+        UMPConsentInformation.sharedInstance.requestConsentInfoUpdate(with: nil) { @Sendable error in
+            DispatchQueue.main.async {
+                guard isSuccess(error), let presenter = presenter() else { return completion(false) }
+
+                UMPConsentForm.loadAndPresentIfRequired(from: presenter) { @Sendable error in
+                    DispatchQueue.main.async { completion(isSuccess(error)) }
+                }
             }
-
-            DispatchQueue.main.async { completion(error == nil) }
         }
+    }
 
-        UMPConsentInformation.sharedInstance.requestConsentInfoUpdate(with: nil) { error in
-            guard error == nil else { return complete(error) }
-            guard let presenter = presenter() else {
-                return DispatchQueue.main.async { completion(false) }
-            }
+    private func isSuccess(_ error: (any Error)?) -> Bool {
+        guard let error else { return true }
 
-            UMPConsentForm.loadAndPresentIfRequired(from: presenter, completionHandler: complete)
-        }
+        print("Consent error: \(error.localizedDescription)")
+        return false
     }
 }

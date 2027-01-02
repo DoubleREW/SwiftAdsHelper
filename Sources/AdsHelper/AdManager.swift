@@ -136,8 +136,8 @@ public class AdManager {
     public func presentPrivacyOptionsForm() -> Bool {
         guard let topMostVC = topMostViewController() else { return false }
 
-        UMPConsentForm.presentPrivacyOptionsForm(from: topMostVC) { [weak self] formError in
-            guard let formError, self != nil else { return }
+        UMPConsentForm.presentPrivacyOptionsForm(from: topMostVC) { @Sendable formError in
+            guard let formError else { return }
 
             print("Present privacy options form error: \(formError.localizedDescription)")
         }

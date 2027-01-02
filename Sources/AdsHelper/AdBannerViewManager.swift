@@ -7,21 +7,16 @@
 
 import UIKit
 
-fileprivate protocol AdBannerViewManagerDelegate: NSObject {
-    func bannerViewManager(_ manager: AdBannerViewManager, didRemove viewController: AdBannerViewController)
-}
-
 @Observable
 class AdBannerViewManager: NSObject {
     private var provider: (any AdBannerProvider)? = nil
     @ObservationIgnored
     private var sceneObserver: SceneDisconnectObserver?
 
-    fileprivate weak var delegate: AdBannerViewManagerDelegate? = nil
     private(set) var isBannerLoaded: Bool = false
     /// The width of the last banner requested.
     private(set) var requestedWidth: CGFloat? = nil
-    fileprivate var bannerViewControllers = [UUID: WeakAdBannerViewController]()
+    private(set) var bannerViewControllers = [UUID: WeakAdBannerViewController]()
     private var bannerViewControllersPath: [UUID] = []
     private var activeBannerViewControllerUUID: UUID? {
         return bannerViewControllersPath.last
@@ -47,7 +42,7 @@ class AdBannerViewManager: NSObject {
         static let bannerViewActionDidFinish = NSNotification.Name(rawValue: "bannerViewActionDidFinish")
     }
 
-    fileprivate struct WeakAdBannerViewController: Equatable, Hashable {
+    struct WeakAdBannerViewController: Equatable, Hashable {
         weak var ref: AdBannerViewController?
 
         init (ref: AdBannerViewController) {
@@ -103,12 +98,9 @@ class AdBannerViewManager: NSObject {
     }
 
     internal func add(bannerViewController controller: AdBannerViewController) {
+        // Those released in the meantime: their `deinit` can't do it, because it isn't bound to the main actor.
+        self.bannerViewControllers = self.bannerViewControllers.filter { $0.value.ref != nil }
         self.bannerViewControllers[controller.uuid] = WeakAdBannerViewController(ref: controller)
-    }
-
-    internal func remove(bannerViewController controller: AdBannerViewController) {
-        self.bannerViewControllers.removeValue(forKey: controller.uuid)
-        self.delegate?.bannerViewManager(self, didRemove: controller)
     }
 
     internal func bannerViewController(didDisappear controller: AdBannerViewController) {

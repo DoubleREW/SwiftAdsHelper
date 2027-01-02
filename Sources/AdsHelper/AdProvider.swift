@@ -7,7 +7,7 @@
 
 import UIKit
 
-public struct AdProviderType : RawRepresentable, ExpressibleByStringLiteral, Equatable {
+public nonisolated struct AdProviderType : RawRepresentable, ExpressibleByStringLiteral, Equatable, Sendable {
     public var rawValue: String
 
     public init(rawValue: String) {

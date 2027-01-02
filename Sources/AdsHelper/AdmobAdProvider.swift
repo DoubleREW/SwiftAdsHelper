@@ -127,23 +127,28 @@ public class AdmobAdInterstitialProvider : NSObject, AdFullscreenProvider {
         let request = GADRequest()
         request.scene = rootViewController?.view.window?.windowScene
 
-        GADInterstitialAd.load(withAdUnitID: admobUnitId, request: request) { [weak self] (ad, error) in
-            guard let self else { return }
-
-            if let error {
-                print("Failed to load interstitial ad with error: \(error.localizedDescription)")
-                self.interstitial = nil
-                self.delegate?.adFullscreenProvider(self, didFailToReceiveAdWithError: error)
-            } else {
-                self.interstitial = ad
-                self.interstitial?.fullScreenContentDelegate = self
-                self.delegate?.adFullscreenProviderDidReceiveAd(self)
-            }
-
-            self.isLoadingAd = false
+        // Google doesn't say on which thread it calls back: a `@Sendable` closure doesn't assume the main one.
+        GADInterstitialAd.load(withAdUnitID: admobUnitId, request: request) { @Sendable [weak self] (ad, error) in
+            // The ad has just been created for us: nobody else uses it while it's handed over.
+            nonisolated(unsafe) let ad = ad
+            DispatchQueue.main.async { self?.didLoad(ad, error: error) }
         }
     }
-    
+
+    private func didLoad(_ ad: GADInterstitialAd?, error: (any Error)?) {
+        if let error {
+            print("Failed to load interstitial ad with error: \(error.localizedDescription)")
+            interstitial = nil
+            delegate?.adFullscreenProvider(self, didFailToReceiveAdWithError: error)
+        } else {
+            interstitial = ad
+            interstitial?.fullScreenContentDelegate = self
+            delegate?.adFullscreenProviderDidReceiveAd(self)
+        }
+
+        isLoadingAd = false
+    }
+
     public func present() {
         guard
             let rootViewController,
