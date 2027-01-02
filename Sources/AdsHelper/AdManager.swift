@@ -33,7 +33,21 @@ public class AdManager {
     public private(set) var isEnabled: Bool = false
     public private(set) var premiumPlanName: String
     public var testDeviceIdentifiers: [String]?
-    private var isMobileAdsStartCalled = false
+    /// Whether the app wants the ads: they are enabled when the consents allow it.
+    private var isEnableRequested = false
+    private var consentRequest: ConsentRequest = .needed
+    private var isMobileAdsStarted = false
+    @ObservationIgnored
+    lazy var consentRequester: any AdConsentRequester = UMPAdConsentRequester { [weak self] in
+        self?.topMostViewController()
+    }
+    @ObservationIgnored
+    var startMobileAds: () -> Void = { GADMobileAds.sharedInstance().start() }
+
+    private enum ConsentRequest {
+        case needed, inProgress, completed
+    }
+
     public var isPrivacyOptionsRequired: Bool {
       return UMPConsentInformation.sharedInstance.privacyOptionsRequirementStatus == .required
     }
@@ -77,19 +91,45 @@ public class AdManager {
         return topMostVC
     }
 
+    /// Enables the ads, once the user has been asked for the consents.
+    ///
+    /// Every window can call it: the consents are requested once for all of them. A request that failed is repeated by
+    /// the next call.
     public func enable() {
-        self.askConsents { [weak self] in
-            guard let self else { return }
+        isEnableRequested = true
 
-            GADMobileAds.sharedInstance().start()
-            GADMobileAds.sharedInstance().requestConfiguration.testDeviceIdentifiers = self.testDeviceIdentifiers
+        if consentRequest == .needed {
+            consentRequest = .inProgress
+            consentRequester.requestConsents { [weak self] isCompleted in
+                guard let self else { return }
 
-            self.isEnabled = true
+                self.consentRequest = isCompleted ? .completed : .needed
+                self.enableIfAllowed()
+            }
+        }
+
+        // The consents of a previous launch can be used while the new ones are requested.
+        DispatchQueue.main.async { [weak self] in
+            self?.enableIfAllowed()
         }
     }
 
     public func disable() {
+        isEnableRequested = false
         isEnabled = false
+    }
+
+    private func enableIfAllowed() {
+        // Disabled while waiting for the consents.
+        guard isEnableRequested, !isEnabled, consentRequester.canRequestAds else { return }
+
+        if !isMobileAdsStarted {
+            isMobileAdsStarted = true
+            startMobileAds()
+            GADMobileAds.sharedInstance().requestConfiguration.testDeviceIdentifiers = testDeviceIdentifiers
+        }
+
+        isEnabled = true
     }
 
     @discardableResult
@@ -125,48 +165,5 @@ public class AdManager {
         provider.delegate = delegate
 
         return provider
-    }
-
-    private func askConsents(setupAdsCallback: @escaping () -> Void) {
-        let setupAdsCallbackIfNeeded = { [weak self] in
-            DispatchQueue.main.async {
-                guard let self, !self.isMobileAdsStartCalled else { return }
-
-                self.isMobileAdsStartCalled = true
-
-                setupAdsCallback()
-            }
-        }
-
-        UMPConsentInformation.sharedInstance.requestConsentInfoUpdate(with: nil) { [weak self] requestConsentError in
-            guard self != nil else { return }
-            guard let topMostVC = self?.topMostViewController() else { return }
-
-            if let consentError = requestConsentError {
-                // Consent gathering failed.
-                return print("Error: \(consentError.localizedDescription)")
-            }
-
-            UMPConsentForm.loadAndPresentIfRequired(from: topMostVC) { [weak self] loadAndPresentError in
-                guard self != nil else { return }
-
-                if let consentError = loadAndPresentError {
-                    // Consent gathering failed.
-                    return print("Error: \(consentError.localizedDescription)")
-                }
-
-                // Consent has been gathered.
-                if UMPConsentInformation.sharedInstance.canRequestAds {
-                    setupAdsCallbackIfNeeded()
-                }
-            }
-        }
-
-        // Check if you can initialize the Google Mobile Ads SDK in parallel
-        // while checking for new consent information. Consent obtained in
-        // the previous session can be used to request ads.
-        if UMPConsentInformation.sharedInstance.canRequestAds {
-            setupAdsCallbackIfNeeded()
-        }
     }
 }

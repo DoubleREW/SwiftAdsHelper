@@ -56,6 +56,12 @@ public protocol AdBannerProvider : AdProvider {
 
     func setup(window: UIWindow)
     func load(for size: CGSize)
+    /// Releases the banner: the window that shows it has been closed.
+    func tearDown()
+}
+
+public extension AdBannerProvider {
+    func tearDown() { }
 }
 
 public protocol AdBannerProviderDelegate : AnyObject, AdProviderDelegate {

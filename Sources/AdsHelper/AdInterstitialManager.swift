@@ -11,6 +11,8 @@ import GoogleMobileAds
 @Observable
 public class AdInterstitialManager : NSObject {
     private var provider: (any AdFullscreenProvider)? = nil
+    @ObservationIgnored
+    private var sceneObserver: SceneDisconnectObserver?
     private var usageCounter: (any UsageCounter)? = nil
     private var askBeforePresent: Bool = true
     public var isUpgradePlanAlertPresented = false
@@ -30,6 +32,12 @@ public class AdInterstitialManager : NSObject {
     func setup(rootViewController: UIViewController) {
         provider?.setup(rootViewController: rootViewController)
 
+        if let scene = rootViewController.view.window?.windowScene {
+            sceneObserver = SceneDisconnectObserver(scene: scene) { [weak self] in
+                self?.tearDown()
+            }
+        }
+
         loadAd()
     }
 
@@ -43,6 +51,12 @@ public class AdInterstitialManager : NSObject {
         self.usageCounter = usageCounter
 
         loadAd()
+    }
+
+    /// Releases the ad of a closed window.
+    func tearDown() {
+        provider = nil
+        onDismissAction = nil
     }
 
     private func loadAd() {

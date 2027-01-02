@@ -64,6 +64,13 @@ public class AdmobAdBannerProvider : NSObject, AdBannerProvider {
 
         admobBannerView.load(request)
     }
+
+    public func tearDown() {
+        admobBannerView?.removeFromSuperview()
+        admobBannerView?.delegate = nil
+        admobBannerView?.rootViewController = nil
+        admobBannerView = nil
+    }
 }
 
 extension AdmobAdBannerProvider: GADBannerViewDelegate {

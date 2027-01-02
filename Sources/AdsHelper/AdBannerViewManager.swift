@@ -14,6 +14,8 @@ fileprivate protocol AdBannerViewManagerDelegate: NSObject {
 @Observable
 class AdBannerViewManager: NSObject {
     private var provider: (any AdBannerProvider)? = nil
+    @ObservationIgnored
+    private var sceneObserver: SceneDisconnectObserver?
 
     fileprivate weak var delegate: AdBannerViewManagerDelegate? = nil
     private(set) var isBannerLoaded: Bool = false
@@ -81,6 +83,23 @@ class AdBannerViewManager: NSObject {
 
     internal func setup(window: UIWindow) {
         provider?.setup(window: window)
+
+        if let scene = window.windowScene {
+            sceneObserver = SceneDisconnectObserver(scene: scene) { [weak self, weak window] in
+                self?.tearDown()
+                // Something in the web view of the ad keeps the closed window alive, even if the banner has already been
+                // released: without this, all the content of the window would stay in memory with it.
+                window?.rootViewController = nil
+            }
+        }
+    }
+
+    /// Releases the banner of a closed window.
+    internal func tearDown() {
+        provider?.tearDown()
+        provider = nil
+        isBannerLoaded = false
+        requestedWidth = nil
     }
 
     internal func add(bannerViewController controller: AdBannerViewController) {
